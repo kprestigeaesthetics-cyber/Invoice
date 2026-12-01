@@ -84,6 +84,16 @@
 .ivs .sig .ln{border-top:1px solid #cdb5ab;margin-top:4px;padding-top:5px;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:var(--mut)}
 .ivs .bottom{flex:none;background:var(--rg-deep);color:#fff;text-align:center;font-size:10.5px;letter-spacing:1.4px;padding:6px 20px;text-shadow:0 1px 2px #6b433a66}
 
+/* Printing: one A5 landscape page (210 x 148 mm, the page itself is set by the app / phone page).
+   The A4-sized design is shrunk with a transform to --s (70.7% = A4 -> A5); invoice-sheet.js lowers --s a little
+   for very long invoices so they still fit on one sheet. A transform (not zoom) keeps the printer from
+   thinking the full-size sheet needs a second page. */
+@media print{
+  .ivs-wrap{width:210mm;max-width:none;height:147.5mm;overflow:hidden;margin:0}
+  .ivs{width:297mm;aspect-ratio:auto;min-height:calc(147.5mm / var(--s,.7071));box-shadow:none;border-radius:0;background:#fff;
+    transform-origin:0 0;transform:translateX(calc((210mm - 297mm * var(--s,.7071)) / 2)) scale(var(--s,.7071))}
+}
+
 /* narrow screens (phone page, small windows): stack the sheet so it reads without zooming */
 @container (max-width:720px){
   .ivs{aspect-ratio:auto;border-radius:10px}
@@ -111,12 +121,10 @@ body{background:#f3ece8;padding:16px}
 .msg{max-width:420px;margin:15vh auto;text-align:center;background:#fff;padding:28px;border-radius:12px;font:14px/1.5 "Segoe UI",Roboto,"Noto Sans Khmer",system-ui,sans-serif;color:#3b302d}
 .msg img{width:90px}.msg span{color:#8f817b}
 @media (max-width:600px){body{padding:10px}}
-/* "Save PDF" prints the same A4 landscape sheet as the clinic */
-@page{size:A4 landscape;margin:0}
+/* "Save PDF" gives the same A5 landscape sheet the clinic prints (sizing is in the sheet CSS above) */
+@page{size:A5 landscape;margin:0}
 @media print{
   body{background:#fff;padding:0}.bar{display:none}
-  .ivs-wrap{width:297mm;max-width:none}
-  .ivs{aspect-ratio:auto;min-height:209.5mm;box-shadow:none;border-radius:0;background:#fff}
 }
 </style>
 </head>
@@ -128,6 +136,18 @@ body{background:#f3ece8;padding:16px}
    d = { no, date, client, phone, clientId, payment, cashier, note, rate,
          lines: [{ name, pkg, price, qty, disc (0-1), total }],
          clinic: { name, address, phone, facebook, email, footer }, logo, qr (svg or html, optional) } */
+
+/* Before printing, measure each sheet at full A4 size and pick the shrink (--s, see invoice-sheet.css) that
+   fits it on one A5 page: normally 70.7%, a little less for very long invoices. */
+window.addEventListener("beforeprint", () => document.querySelectorAll(".ivs-wrap").forEach(w => {
+  const s = w.querySelector(".ivs"); if (!s) return;
+  const ow = w.style.width, os = s.style.cssText;
+  w.style.width = "297mm"; s.style.cssText = "width:297mm;aspect-ratio:auto;min-height:0;transform:none";
+  const h = s.getBoundingClientRect().height;
+  w.style.width = ow; s.style.cssText = os;
+  w.style.setProperty("--s", Math.min(0.7071, (147.5 / 25.4 * 96) / h).toFixed(4));
+}));
+
 function invoiceSheet(d) {
   const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const f = (n, k = 2) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: k, maximumFractionDigits: k });
